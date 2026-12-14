@@ -2,7 +2,6 @@ package issue
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/KimMaru10/bl-cli/internal/api"
 	"github.com/KimMaru10/bl-cli/internal/cmdutil"
@@ -25,6 +24,8 @@ func newEditCmd() *cobra.Command {
 		description string
 		descFile    string
 		comment     string
+		mentions    []string
+		honorific   string
 	)
 
 	cmd := &cobra.Command{
@@ -49,14 +50,15 @@ func newEditCmd() *cobra.Command {
 			}
 
 			// Extract project key from issue key (e.g. "TEST-1" -> "TEST")
-			projectKey := issueKey[:strings.Index(issueKey, "-")]
+			projectKey := projectKeyOf(issueKey)
 			_ = cfg
 
 			hasFlags := cmd.Flags().Changed("status") || cmd.Flags().Changed("assignee") ||
 				cmd.Flags().Changed("start-date") || cmd.Flags().Changed("due-date") ||
 				cmd.Flags().Changed("priority") || cmd.Flags().Changed("milestone") ||
 				cmd.Flags().Changed("comment") || cmd.Flags().Changed("category") ||
-				cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")
+				cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file") ||
+				cmd.Flags().Changed("mention")
 
 			opts := &api.UpdateIssueOptions{}
 
@@ -146,8 +148,15 @@ func newEditCmd() *cobra.Command {
 					opts.Description = strPtr(body)
 				}
 
+				if len(mentions) > 0 && comment == "" {
+					return fmt.Errorf("--mention は --comment と一緒に指定してください")
+				}
 				if comment != "" {
-					opts.Comment = strPtr(comment)
+					prefix, err := mentionPrefix(client, projectKey, mentions, honorific)
+					if err != nil {
+						return err
+					}
+					opts.Comment = strPtr(prefix + comment)
 				}
 			} else {
 				// Interactive mode
@@ -289,6 +298,7 @@ func newEditCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&categories, "category", nil, "カテゴリー名（複数指定はフラグを繰り返す。指定したものに置き換わる）")
 	addDescriptionFlags(cmd, &description, &descFile)
 	cmd.Flags().StringVar(&comment, "comment", "", "更新時コメント")
+	addMentionFlags(cmd, &mentions, &honorific)
 
 	return cmd
 }

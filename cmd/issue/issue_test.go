@@ -22,6 +22,8 @@ var fakeResponses = map[string]string{
 	"GET /api/v2/issues/PRJ-1":            `{"id":10,"projectId":7,"issueKey":"PRJ-1","summary":"件名"}`,
 	"PATCH /api/v2/issues/PRJ-1":          `{"id":10,"projectId":7,"issueKey":"PRJ-1","summary":"件名"}`,
 	"POST /api/v2/issues":                 `{"id":11,"projectId":7,"issueKey":"PRJ-2","summary":"件名"}`,
+	"GET /api/v2/projects/PRJ/users":      `[{"id":6,"name":"山田 太郎"},{"id":9,"name":"鈴木"}]`,
+	"POST /api/v2/issues/PRJ-1/comments":  `{"id":20,"content":"c"}`,
 }
 
 // fakeBacklog serves fakeResponses from a config in a temporary HOME and
@@ -162,5 +164,60 @@ func TestCreateDescriptionFileAndCategory(t *testing.T) {
 	}
 	if _, ok := seen["POST /api/v2/issues"]; ok {
 		t.Error("unknown category: issue must not be created")
+	}
+}
+
+func TestCommentMention(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--mention", "山田 太郎", "-b", "本文"}, "<@U6> さま\n\n本文"},
+		{[]string{"--mention", "山田 太郎", "--mention", "鈴木", "--honorific", "様", "-b", "本文"}, "<@U6> <@U9> 様\n\n本文"},
+		{[]string{"--mention", "鈴木", "--honorific", "", "-b", "本文"}, "<@U9>\n\n本文"},
+		{[]string{"-b", "本文"}, "本文"},
+	}
+	for _, c := range cases {
+		seen := fakeBacklog(t)
+		if err := run(newCommentCmd(), append([]string{"PRJ-1"}, c.args...)...); err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		if got := seen["POST /api/v2/issues/PRJ-1/comments"].Get("content"); got != c.want {
+			t.Errorf("%v: content = %q, want %q", c.args, got, c.want)
+		}
+	}
+
+	seen := fakeBacklog(t)
+	if err := run(newCommentCmd(), "PRJ-1", "--mention", "無い", "-b", "本文"); err == nil {
+		t.Error("unknown user: expected error")
+	}
+	if _, ok := seen["POST /api/v2/issues/PRJ-1/comments"]; ok {
+		t.Error("unknown user: comment must not be added")
+	}
+}
+
+func TestEditCommentMention(t *testing.T) {
+	seen := fakeBacklog(t)
+	if err := run(newEditCmd(), "PRJ-1", "--comment", "更新しました", "--mention", "鈴木"); err != nil {
+		t.Fatal(err)
+	}
+	if got := seen["PATCH /api/v2/issues/PRJ-1"].Get("comment"); got != "<@U9> さま\n\n更新しました" {
+		t.Errorf("comment = %q", got)
+	}
+
+	seen = fakeBacklog(t)
+	if err := run(newEditCmd(), "PRJ-1", "--mention", "鈴木"); err == nil {
+		t.Error("--mention without --comment: expected error")
+	}
+	if _, ok := seen["PATCH /api/v2/issues/PRJ-1"]; ok {
+		t.Error("--mention without --comment: issue must not be updated")
+	}
+}
+
+func TestProjectKeyOf(t *testing.T) {
+	for key, want := range map[string]string{"PRJ-1": "PRJ", "KKK_RENEW-2571": "KKK_RENEW", "12345": "12345"} {
+		if got := projectKeyOf(key); got != want {
+			t.Errorf("projectKeyOf(%q) = %q, want %q", key, got, want)
+		}
 	}
 }
