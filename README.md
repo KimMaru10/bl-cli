@@ -164,6 +164,10 @@ bl issue create
 
 # オプション指定で作成
 bl issue create --summary "バグ修正" --type "バグ" --priority "高" --assignee "yamada"
+
+# 長い説明はファイルから（- で標準入力）。カテゴリーは名前で、複数ならフラグを繰り返す
+bl issue create --summary "画面改修" --type "タスク" --priority "中" \
+  --description-file body.md --category "画面" --category "仕様"
 ```
 
 ### 課題の更新
@@ -177,6 +181,13 @@ bl issue edit PROJ-123 --due-date "2026-03-31"
 
 # 担当者変更
 bl issue edit PROJ-123 --assignee "yamada"
+
+# 説明（本文）を更新。文字列なら --description / -d、ファイルなら --description-file
+bl issue edit PROJ-123 --description "新しい説明"
+bl issue edit PROJ-123 --description-file body.md
+
+# カテゴリーを設定（指定したものに置き換わる。全解除には未対応）
+bl issue edit PROJ-123 --category "画面" --category "仕様"
 
 # ブランチ名から推測して更新
 bl issue edit --status "完了"

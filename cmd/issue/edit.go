@@ -15,13 +15,16 @@ func strPtr(v string) *string { return &v }
 
 func newEditCmd() *cobra.Command {
 	var (
-		status    string
-		assignee  string
-		startDate string
-		dueDate   string
-		priority  string
-		milestone string
-		comment   string
+		status      string
+		assignee    string
+		startDate   string
+		dueDate     string
+		priority    string
+		milestone   string
+		categories  []string
+		description string
+		descFile    string
+		comment     string
 	)
 
 	cmd := &cobra.Command{
@@ -52,7 +55,8 @@ func newEditCmd() *cobra.Command {
 			hasFlags := cmd.Flags().Changed("status") || cmd.Flags().Changed("assignee") ||
 				cmd.Flags().Changed("start-date") || cmd.Flags().Changed("due-date") ||
 				cmd.Flags().Changed("priority") || cmd.Flags().Changed("milestone") ||
-				cmd.Flags().Changed("comment")
+				cmd.Flags().Changed("comment") || cmd.Flags().Changed("category") ||
+				cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")
 
 			opts := &api.UpdateIssueOptions{}
 
@@ -122,6 +126,24 @@ func newEditCmd() *cobra.Command {
 							break
 						}
 					}
+				}
+
+				if len(categories) > 0 {
+					if opts.CategoryIDs, err = resolveCategoryIDs(client, projectKey, categories); err != nil {
+						return err
+					}
+				}
+
+				// Changed, not != "", so that -d "" clears the description.
+				if cmd.Flags().Changed("description") {
+					opts.Description = strPtr(description)
+				}
+				if cmd.Flags().Changed("description-file") {
+					body, err := readDescriptionFile(descFile)
+					if err != nil {
+						return err
+					}
+					opts.Description = strPtr(body)
 				}
 
 				if comment != "" {
@@ -264,6 +286,8 @@ func newEditCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dueDate, "due-date", "", "期日（yyyy-MM-dd）")
 	cmd.Flags().StringVar(&priority, "priority", "", "優先度名")
 	cmd.Flags().StringVarP(&milestone, "milestone", "m", "", "マイルストーン名")
+	cmd.Flags().StringArrayVar(&categories, "category", nil, "カテゴリー名（複数指定はフラグを繰り返す。指定したものに置き換わる）")
+	addDescriptionFlags(cmd, &description, &descFile)
 	cmd.Flags().StringVar(&comment, "comment", "", "更新時コメント")
 
 	return cmd
