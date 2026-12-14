@@ -199,6 +199,12 @@ bl issue edit --status "完了"
 # インラインでコメント追加
 bl issue comment PROJ-123 --body "対応しました"
 
+# 相手を呼びかけてコメント（先頭に「@山田 太郎 さま」と空行が入り、本人に通知が届く）
+bl issue comment PROJ-123 --mention "山田 太郎" --body "ご確認をお願いいたします。"
+
+# 複数人・敬称の変更（--honorific "" で敬称なし）。bl issue edit --comment でも使える
+bl issue comment PROJ-123 --mention "山田 太郎" --mention "鈴木" --honorific "様" --body "…"
+
 # エディタを起動してコメント入力
 bl issue comment PROJ-123
 

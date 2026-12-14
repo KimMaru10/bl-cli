@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/KimMaru10/bl-cli/internal/api"
 	"github.com/spf13/cobra"
@@ -73,4 +74,50 @@ func resolveCategoryIDs(client *api.Client, projectKey string, names []string) (
 		ids = append(ids, id)
 	}
 	return ids, nil
+}
+
+// addMentionFlags registers --mention and --honorific.
+func addMentionFlags(cmd *cobra.Command, mentions *[]string, honorific *string) {
+	cmd.Flags().StringArrayVar(mentions, "mention", nil, "コメントの先頭で呼びかける人の名前（複数指定はフラグを繰り返す）")
+	cmd.Flags().StringVar(honorific, "honorific", "さま", "呼びかけの敬称（\"\" で付けない）")
+}
+
+// mentionPrefix returns the greeting line that comments written in the Backlog
+// web UI start with, followed by a blank line. Plain "@name" text is not a
+// mention over the API, so it uses the <@U{id}> notation, which Backlog stores
+// as "@name" (e.g. "@山田 太郎 さま") and which notifies the user.
+func mentionPrefix(client *api.Client, projectKey string, names []string, honorific string) (string, error) {
+	if len(names) == 0 {
+		return "", nil
+	}
+	users, err := client.GetProjectUsers(projectKey)
+	if err != nil {
+		return "", err
+	}
+	parts := make([]string, 0, len(names)+1)
+	for _, name := range names {
+		id := 0
+		for _, u := range users {
+			if u.Name == name {
+				id = u.ID
+				break
+			}
+		}
+		if id == 0 {
+			return "", fmt.Errorf("ユーザー '%s' が見つかりません", name)
+		}
+		parts = append(parts, fmt.Sprintf("<@U%d>", id))
+	}
+	if honorific != "" {
+		parts = append(parts, honorific)
+	}
+	return strings.Join(parts, " ") + "\n\n", nil
+}
+
+// projectKeyOf returns the project key of an issue key ("PROJ-1" -> "PROJ").
+func projectKeyOf(issueKey string) string {
+	if i := strings.LastIndex(issueKey, "-"); i > 0 {
+		return issueKey[:i]
+	}
+	return issueKey
 }

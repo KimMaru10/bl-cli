@@ -19,7 +19,11 @@ var (
 )
 
 func newCommentCmd() *cobra.Command {
-	var body string
+	var (
+		body      string
+		mentions  []string
+		honorific string
+	)
 
 	cmd := &cobra.Command{
 		Use:   "comment [issueKey]",
@@ -32,6 +36,12 @@ func newCommentCmd() *cobra.Command {
 			}
 
 			issueKey, err := resolveIssueKey(args)
+			if err != nil {
+				return err
+			}
+
+			// Resolve names before the editor opens, so a typo does not lose the text.
+			prefix, err := mentionPrefix(client, projectKeyOf(issueKey), mentions, honorific)
 			if err != nil {
 				return err
 			}
@@ -87,7 +97,7 @@ func newCommentCmd() *cobra.Command {
 				return nil
 			}
 
-			_, err = client.AddComment(issueKey, content)
+			_, err = client.AddComment(issueKey, prefix+content)
 			if err != nil {
 				return err
 			}
@@ -98,6 +108,7 @@ func newCommentCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&body, "body", "b", "", "コメント本文")
+	addMentionFlags(cmd, &mentions, &honorific)
 
 	// Add list subcommand
 	cmd.AddCommand(newCommentListCmd())
