@@ -19,6 +19,8 @@ func newCreateCmd() *cobra.Command {
 		priority    string
 		assignee    string
 		description string
+		descFile    string
+		categories  []string
 		startDate   string
 		dueDate     string
 		milestone   string
@@ -61,6 +63,11 @@ func newCreateCmd() *cobra.Command {
 
 				opts.Summary = summary
 				opts.Description = description
+				if cmd.Flags().Changed("description-file") {
+					if opts.Description, err = readDescriptionFile(descFile); err != nil {
+						return err
+					}
+				}
 				opts.StartDate = startDate
 				opts.DueDate = dueDate
 
@@ -115,6 +122,12 @@ func newCreateCmd() *cobra.Command {
 							opts.MilestoneIDs = []int{m.ID}
 							break
 						}
+					}
+				}
+
+				if len(categories) > 0 {
+					if opts.CategoryIDs, err = resolveCategoryIDs(client, projectKey, categories); err != nil {
+						return err
 					}
 				}
 			} else {
@@ -231,10 +244,11 @@ func newCreateCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&typeName, "type", "t", "", "課題種別名")
 	cmd.Flags().StringVar(&priority, "priority", "", "優先度名")
 	cmd.Flags().StringVarP(&assignee, "assignee", "a", "", "担当者名")
-	cmd.Flags().StringVarP(&description, "description", "d", "", "説明")
+	addDescriptionFlags(cmd, &description, &descFile)
 	cmd.Flags().StringVar(&startDate, "start-date", "", "開始日（yyyy-MM-dd）")
 	cmd.Flags().StringVar(&dueDate, "due-date", "", "期日（yyyy-MM-dd）")
 	cmd.Flags().StringVarP(&milestone, "milestone", "m", "", "マイルストーン名")
+	cmd.Flags().StringArrayVar(&categories, "category", nil, "カテゴリー名（複数指定はフラグを繰り返す）")
 	cmd.Flags().StringVarP(&project, "project", "p", "", "プロジェクトキー")
 
 	return cmd
