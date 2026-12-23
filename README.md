@@ -189,6 +189,13 @@ bl issue edit PROJ-123 --description-file body.md
 # カテゴリーを設定（指定したものに置き換わる。全解除には未対応）
 bl issue edit PROJ-123 --category "画面" --category "仕様"
 
+# タイトル・種別を変更
+bl issue edit PROJ-123 --summary "新しいタイトル" --type "バグ"
+
+# コメントと一緒に、ステータス・完了理由・実績時間・添付ファイルをまとめて更新
+bl issue edit PROJ-123 --comment "対応しました" --status "完了" --resolution "対応済み" \
+  --estimated-hours 2 --actual-hours 2.5 --attach ./result.png
+
 # ブランチ名から推測して更新
 bl issue edit --status "完了"
 ```

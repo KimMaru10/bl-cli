@@ -61,7 +61,11 @@ func (c *Client) do(method, path string, params url.Values, body io.Reader) (*ht
 	if err != nil {
 		return nil, fmt.Errorf("リクエストの作成に失敗しました: %w", err)
 	}
+	return c.send(req)
+}
 
+// send executes req and converts API error responses to errors.
+func (c *Client) send(req *http.Request) (*http.Response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		// *url.Error embeds the full URL, which contains the API key.

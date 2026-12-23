@@ -1,8 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -156,6 +162,12 @@ type UpdateIssueOptions struct {
 	MilestoneIDs []int
 	CategoryIDs  []int
 	Comment      *string
+	IssueTypeID  *int
+	// An empty string clears the value; resolution ID "0" is a real one.
+	ResolutionID   *string
+	EstimatedHours *string
+	ActualHours    *string
+	AttachmentIDs  []int
 }
 
 // UpdateIssue updates an existing issue.
@@ -197,6 +209,21 @@ func (c *Client) UpdateIssue(issueIDOrKey string, opts *UpdateIssueOptions) (*Is
 	if opts.Comment != nil {
 		params.Set("comment", *opts.Comment)
 	}
+	if opts.IssueTypeID != nil {
+		params.Set("issueTypeId", strconv.Itoa(*opts.IssueTypeID))
+	}
+	if opts.ResolutionID != nil {
+		params.Set("resolutionId", *opts.ResolutionID)
+	}
+	if opts.EstimatedHours != nil {
+		params.Set("estimatedHours", *opts.EstimatedHours)
+	}
+	if opts.ActualHours != nil {
+		params.Set("actualHours", *opts.ActualHours)
+	}
+	for _, id := range opts.AttachmentIDs {
+		params.Add("attachmentId[]", strconv.Itoa(id))
+	}
 
 	key, err := seg(issueIDOrKey)
 	if err != nil {
@@ -211,6 +238,53 @@ func (c *Client) UpdateIssue(issueIDOrKey string, opts *UpdateIssueOptions) (*Is
 		return nil, fmt.Errorf("課題の解析に失敗しました: %w", err)
 	}
 	return &updated, nil
+}
+
+// UploadAttachment uploads a local file to the space and returns its temporary
+// ID, to be passed in UpdateIssueOptions.AttachmentIDs.
+func (c *Client) UploadAttachment(path string) (int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, fmt.Errorf("添付ファイルを開けませんでした: %w", err)
+	}
+	defer f.Close()
+
+	// ponytail: whole file in memory, stream with io.Pipe if large files matter
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", filepath.Base(path))
+	if err != nil {
+		return 0, fmt.Errorf("添付ファイルの準備に失敗しました: %w", err)
+	}
+	if _, err := io.Copy(part, f); err != nil {
+		return 0, fmt.Errorf("添付ファイルを読み込めませんでした: %w", err)
+	}
+	if err := mw.Close(); err != nil {
+		return 0, fmt.Errorf("添付ファイルの準備に失敗しました: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, c.baseURL+"/space/attachment?apiKey="+url.QueryEscape(c.apiKey), &body)
+	if err != nil {
+		return 0, fmt.Errorf("リクエストの作成に失敗しました: %w", err)
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := c.send(req)
+	if err != nil {
+		return 0, fmt.Errorf("添付ファイルの送信に失敗しました: %w", err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, fmt.Errorf("添付ファイルの送信結果を読み込めませんでした: %w", err)
+	}
+	var uploaded Attachment
+	if err := decode(data, &uploaded); err != nil {
+		return 0, fmt.Errorf("添付ファイルの送信結果の解析に失敗しました: %w", err)
+	}
+	if uploaded.ID == 0 {
+		return 0, fmt.Errorf("添付ファイルの送信結果に ID がありません")
+	}
+	return uploaded.ID, nil
 }
 
 // AddComment adds a comment to an issue.

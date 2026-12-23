@@ -98,6 +98,19 @@ func (c *Client) GetPriorities() ([]Priority, error) {
 	return priorities, nil
 }
 
+// GetResolutions returns all resolutions.
+func (c *Client) GetResolutions() ([]Resolution, error) {
+	data, err := c.get("/resolutions", nil)
+	if err != nil {
+		return nil, fmt.Errorf("完了理由一覧の取得に失敗しました: %w", err)
+	}
+	var resolutions []Resolution
+	if err := decode(data, &resolutions); err != nil {
+		return nil, fmt.Errorf("完了理由一覧の解析に失敗しました: %w", err)
+	}
+	return resolutions, nil
+}
+
 // GetMilestones returns milestones for a project.
 func (c *Client) GetMilestones(projectIDOrKey string) ([]Milestone, error) {
 	key, err := seg(projectIDOrKey)

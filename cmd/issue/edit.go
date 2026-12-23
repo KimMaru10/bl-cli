@@ -2,6 +2,9 @@ package issue
 
 import (
 	"fmt"
+	"math"
+	"os"
+	"strconv"
 
 	"github.com/KimMaru10/bl-cli/internal/api"
 	"github.com/KimMaru10/bl-cli/internal/cmdutil"
@@ -11,6 +14,18 @@ import (
 
 func intPtr(v int) *int       { return &v }
 func strPtr(v string) *string { return &v }
+
+// parseHours validates an hours flag. An empty value clears the field.
+func parseHours(flag, value string) (*string, error) {
+	if value == "" {
+		return strPtr(""), nil
+	}
+	h, err := strconv.ParseFloat(value, 64)
+	if err != nil || h < 0 || math.IsNaN(h) || math.IsInf(h, 0) {
+		return nil, fmt.Errorf("--%s は 0 以上の数値で指定してください: '%s'", flag, value)
+	}
+	return strPtr(strconv.FormatFloat(h, 'f', -1, 64)), nil
+}
 
 func newEditCmd() *cobra.Command {
 	var (
@@ -26,6 +41,12 @@ func newEditCmd() *cobra.Command {
 		comment     string
 		mentions    []string
 		honorific   string
+		summary     string
+		issueType   string
+		resolution  string
+		estimated   string
+		actual      string
+		attach      []string
 	)
 
 	cmd := &cobra.Command{
@@ -58,7 +79,10 @@ func newEditCmd() *cobra.Command {
 				cmd.Flags().Changed("priority") || cmd.Flags().Changed("milestone") ||
 				cmd.Flags().Changed("comment") || cmd.Flags().Changed("category") ||
 				cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file") ||
-				cmd.Flags().Changed("mention")
+				cmd.Flags().Changed("mention") || cmd.Flags().Changed("summary") ||
+				cmd.Flags().Changed("type") || cmd.Flags().Changed("resolution") ||
+				cmd.Flags().Changed("estimated-hours") || cmd.Flags().Changed("actual-hours") ||
+				cmd.Flags().Changed("attach")
 
 			opts := &api.UpdateIssueOptions{}
 
@@ -157,6 +181,79 @@ func newEditCmd() *cobra.Command {
 						return err
 					}
 					opts.Comment = strPtr(prefix + comment)
+				}
+
+				if cmd.Flags().Changed("summary") {
+					if summary == "" {
+						return fmt.Errorf("タイトルは空にできません")
+					}
+					opts.Summary = strPtr(summary)
+				}
+
+				if cmd.Flags().Changed("type") {
+					issueTypes, err := client.GetIssueTypes(projectKey)
+					if err != nil {
+						return err
+					}
+					for _, it := range issueTypes {
+						if it.Name == issueType {
+							opts.IssueTypeID = intPtr(it.ID)
+							break
+						}
+					}
+					if opts.IssueTypeID == nil {
+						return fmt.Errorf("課題種別 '%s' が見つかりません", issueType)
+					}
+				}
+
+				if cmd.Flags().Changed("resolution") {
+					if resolution == "" {
+						opts.ResolutionID = strPtr("")
+					} else {
+						resolutions, err := client.GetResolutions()
+						if err != nil {
+							return err
+						}
+						for _, r := range resolutions {
+							if r.Name == resolution {
+								opts.ResolutionID = strPtr(strconv.Itoa(r.ID))
+								break
+							}
+						}
+						if opts.ResolutionID == nil {
+							return fmt.Errorf("完了理由 '%s' が見つかりません", resolution)
+						}
+					}
+				}
+
+				if cmd.Flags().Changed("estimated-hours") {
+					if opts.EstimatedHours, err = parseHours("estimated-hours", estimated); err != nil {
+						return err
+					}
+				}
+				if cmd.Flags().Changed("actual-hours") {
+					if opts.ActualHours, err = parseHours("actual-hours", actual); err != nil {
+						return err
+					}
+				}
+
+				// Check every path first, and upload last, so that a local input
+				// error does not leave files behind in the space.
+				for _, path := range attach {
+					info, err := os.Stat(path)
+					if err != nil {
+						return fmt.Errorf("添付ファイルを開けませんでした: %w", err)
+					}
+					if !info.Mode().IsRegular() {
+						return fmt.Errorf("添付できるのは通常のファイルだけです: %s", path)
+					}
+				}
+				for _, path := range attach {
+					id, err := client.UploadAttachment(path)
+					if err != nil {
+						return err
+					}
+					opts.AttachmentIDs = append(opts.AttachmentIDs, id)
 				}
 			} else {
 				// Interactive mode
@@ -299,6 +396,12 @@ func newEditCmd() *cobra.Command {
 	addDescriptionFlags(cmd, &description, &descFile)
 	cmd.Flags().StringVar(&comment, "comment", "", "更新時コメント")
 	addMentionFlags(cmd, &mentions, &honorific)
+	cmd.Flags().StringVar(&summary, "summary", "", "タイトル")
+	cmd.Flags().StringVarP(&issueType, "type", "t", "", "課題種別名")
+	cmd.Flags().StringVar(&resolution, "resolution", "", "完了理由名（\"\" で解除）")
+	cmd.Flags().StringVar(&estimated, "estimated-hours", "", "予定時間（例: 2.5。\"\" で解除）")
+	cmd.Flags().StringVar(&actual, "actual-hours", "", "実績時間（例: 2.5。\"\" で解除）")
+	cmd.Flags().StringArrayVar(&attach, "attach", nil, "添付するファイルのパス（複数指定はフラグを繰り返す）")
 
 	return cmd
 }
