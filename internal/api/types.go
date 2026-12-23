@@ -62,6 +62,12 @@ type Priority struct {
 	Name string `json:"name"`
 }
 
+// Resolution represents a Backlog resolution. ID 0 is valid ("対応済み").
+type Resolution struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
 // Comment represents a Backlog comment.
 type Comment struct {
 	ID          int         `json:"id"`

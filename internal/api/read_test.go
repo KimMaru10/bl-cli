@@ -2,8 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -147,5 +150,35 @@ func TestTransportErrorDoesNotLeakAPIKey(t *testing.T) {
 	_, err := c.GetIssueAttachments("PRJ-1")
 	if err == nil || strings.Contains(err.Error(), "SECRET-KEY") {
 		t.Fatalf("error leaks api key or is nil: %v", err)
+	}
+}
+
+func TestUploadAttachmentSendsMultipartFile(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/space/attachment" || r.URL.Query().Get("apiKey") != "test-key" {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		f, h, err := r.FormFile("file")
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer f.Close()
+		body, err := io.ReadAll(f)
+		if err != nil {
+			t.Error(err)
+		}
+		if h.Filename != "画面.png" || string(body) != "PNGDATA" {
+			t.Errorf("got name=%q body=%q", h.Filename, body)
+		}
+		w.Write([]byte(`{"id":55,"name":"画面.png","size":7}`))
+	})
+	path := filepath.Join(t.TempDir(), "画面.png")
+	if err := os.WriteFile(path, []byte("PNGDATA"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.UploadAttachment(path)
+	if err != nil || id != 55 {
+		t.Fatalf("id=%d err=%v", id, err)
 	}
 }

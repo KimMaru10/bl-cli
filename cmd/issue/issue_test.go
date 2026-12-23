@@ -19,6 +19,8 @@ var fakeResponses = map[string]string{
 	"GET /api/v2/projects/PRJ/issueTypes": `[{"id":3,"name":"バグ"}]`,
 	"GET /api/v2/projects/PRJ/categories": `[{"id":4,"name":"画面"},{"id":8,"name":"仕様"}]`,
 	"GET /api/v2/priorities":              `[{"id":2,"name":"高"}]`,
+	"GET /api/v2/resolutions":             `[{"id":0,"name":"対応済み"},{"id":1,"name":"対応しない"}]`,
+	"POST /api/v2/space/attachment":       `{"id":55,"name":"a.txt","size":3}`,
 	"GET /api/v2/issues/PRJ-1":            `{"id":10,"projectId":7,"issueKey":"PRJ-1","summary":"件名"}`,
 	"PATCH /api/v2/issues/PRJ-1":          `{"id":10,"projectId":7,"issueKey":"PRJ-1","summary":"件名"}`,
 	"POST /api/v2/issues":                 `{"id":11,"projectId":7,"issueKey":"PRJ-2","summary":"件名"}`,
@@ -130,6 +132,13 @@ func TestEditRejectsBadInput(t *testing.T) {
 		"both body flags":  {"PRJ-1", "-d", "a", "--description-file", "x"},
 		"missing file":     {"PRJ-1", "--description-file", "/nonexistent/body.md"},
 		"empty file path":  {"PRJ-1", "--description-file", ""},
+		"empty summary":    {"PRJ-1", "--summary", ""},
+		"unknown type":     {"PRJ-1", "--type", "無い"},
+		"unknown reason":   {"PRJ-1", "--resolution", "無い"},
+		"bad hours":        {"PRJ-1", "--actual-hours", "2h"},
+		"negative hours":   {"PRJ-1", "--estimated-hours", "-1"},
+		"NaN hours":        {"PRJ-1", "--estimated-hours", "NaN"},
+		"missing attach":   {"PRJ-1", "--attach", "/nonexistent/a.txt"},
 	}
 	for name, args := range cases {
 		seen := fakeBacklog(t)
@@ -211,6 +220,56 @@ func TestEditCommentMention(t *testing.T) {
 	}
 	if _, ok := seen["PATCH /api/v2/issues/PRJ-1"]; ok {
 		t.Error("--mention without --comment: issue must not be updated")
+	}
+}
+
+func TestEditSummaryTypeHoursResolutionAttach(t *testing.T) {
+	seen := fakeBacklog(t)
+	err := run(newEditCmd(), "PRJ-1", "--summary", "新しい件名", "--type", "バグ",
+		"--estimated-hours", "2.50", "--actual-hours", "3", "--resolution", "対応済み",
+		"--attach", writeFile(t, "abc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := seen["PATCH /api/v2/issues/PRJ-1"]
+	// resolutionId 0 is a real value ("対応済み"), not "unset".
+	for key, want := range map[string]string{
+		"summary": "新しい件名", "issueTypeId": "3", "estimatedHours": "2.5",
+		"actualHours": "3", "resolutionId": "0", "attachmentId[]": "55",
+	} {
+		if got.Get(key) != want {
+			t.Errorf("%s = %q, want %q", key, got.Get(key), want)
+		}
+	}
+}
+
+func TestEditUploadsNothingOnBadInput(t *testing.T) {
+	good := writeFile(t, "abc")
+	for name, args := range map[string][]string{
+		"bad hours":      {"--attach", good, "--actual-hours", "2h"},
+		"missing second": {"--attach", good, "--attach", "/nonexistent/a.txt"},
+		"directory":      {"--attach", good, "--attach", t.TempDir()},
+	} {
+		seen := fakeBacklog(t)
+		if err := run(newEditCmd(), append([]string{"PRJ-1"}, args...)...); err == nil {
+			t.Errorf("%s: expected error", name)
+		}
+		if _, ok := seen["POST /api/v2/space/attachment"]; ok {
+			t.Errorf("%s: nothing must be uploaded", name)
+		}
+	}
+}
+
+func TestEditEmptyHoursAndResolutionClear(t *testing.T) {
+	seen := fakeBacklog(t)
+	if err := run(newEditCmd(), "PRJ-1", "--estimated-hours", "", "--actual-hours", "", "--resolution", ""); err != nil {
+		t.Fatal(err)
+	}
+	got := seen["PATCH /api/v2/issues/PRJ-1"]
+	for _, key := range []string{"estimatedHours", "actualHours", "resolutionId"} {
+		if !got.Has(key) || got.Get(key) != "" {
+			t.Errorf("%s must be sent empty: %v", key, got)
+		}
 	}
 }
 
