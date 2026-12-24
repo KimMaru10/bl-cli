@@ -246,9 +246,10 @@ func TestEditSummaryTypeHoursResolutionAttach(t *testing.T) {
 func TestEditUploadsNothingOnBadInput(t *testing.T) {
 	good := writeFile(t, "abc")
 	for name, args := range map[string][]string{
-		"bad hours":      {"--attach", good, "--actual-hours", "2h"},
-		"missing second": {"--attach", good, "--attach", "/nonexistent/a.txt"},
-		"directory":      {"--attach", good, "--attach", t.TempDir()},
+		"bad hours":    {"--attach", good, "--actual-hours", "2h"},
+		"two files":    {"--attach", good, "--attach", good},
+		"missing file": {"--attach", "/nonexistent/a.txt"},
+		"directory":    {"--attach", t.TempDir()},
 	} {
 		seen := fakeBacklog(t)
 		if err := run(newEditCmd(), append([]string{"PRJ-1"}, args...)...); err == nil {
@@ -256,6 +257,9 @@ func TestEditUploadsNothingOnBadInput(t *testing.T) {
 		}
 		if _, ok := seen["POST /api/v2/space/attachment"]; ok {
 			t.Errorf("%s: nothing must be uploaded", name)
+		}
+		if _, ok := seen["PATCH /api/v2/issues/PRJ-1"]; ok {
+			t.Errorf("%s: issue must not be updated", name)
 		}
 	}
 }
