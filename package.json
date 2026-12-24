@@ -5,6 +5,10 @@
   "bin": {
     "bl": "./bin/bl.js"
   },
+  "files": [
+    "bin/bl.js",
+    "install.js"
+  ],
   "scripts": {
     "postinstall": "node install.js"
   },

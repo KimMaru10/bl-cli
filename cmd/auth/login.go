@@ -23,7 +23,6 @@ const (
 type loginModel struct {
 	step     loginStep
 	inputs   []textinput.Model
-	err      error
 	quitting bool
 }
 

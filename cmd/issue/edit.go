@@ -54,7 +54,7 @@ func newEditCmd() *cobra.Command {
 		Short: "課題を更新する",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, client, err := cmdutil.LoadConfigAndClient()
+			_, client, err := cmdutil.LoadConfigAndClient()
 			if err != nil {
 				return err
 			}
@@ -72,7 +72,6 @@ func newEditCmd() *cobra.Command {
 
 			// Extract project key from issue key (e.g. "TEST-1" -> "TEST")
 			projectKey := projectKeyOf(issueKey)
-			_ = cfg
 
 			hasFlags := cmd.Flags().Changed("status") || cmd.Flags().Changed("assignee") ||
 				cmd.Flags().Changed("start-date") || cmd.Flags().Changed("due-date") ||
