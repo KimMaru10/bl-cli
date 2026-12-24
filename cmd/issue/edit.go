@@ -54,7 +54,7 @@ func newEditCmd() *cobra.Command {
 		Short: "課題を更新する",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, client, err := cmdutil.LoadConfigAndClient()
+			_, client, err := cmdutil.LoadConfigAndClient()
 			if err != nil {
 				return err
 			}
@@ -72,7 +72,6 @@ func newEditCmd() *cobra.Command {
 
 			// Extract project key from issue key (e.g. "TEST-1" -> "TEST")
 			projectKey := projectKeyOf(issueKey)
-			_ = cfg
 
 			hasFlags := cmd.Flags().Changed("status") || cmd.Flags().Changed("assignee") ||
 				cmd.Flags().Changed("start-date") || cmd.Flags().Changed("due-date") ||
@@ -237,23 +236,25 @@ func newEditCmd() *cobra.Command {
 					}
 				}
 
-				// Check every path first, and upload last, so that a local input
+				// Reject extra files instead of silently sending only one of them.
+				if len(attach) > 1 {
+					return fmt.Errorf("添付できるファイルは1つだけです")
+				}
+				// Check the path first, and upload last, so that a local input
 				// error does not leave files behind in the space.
-				for _, path := range attach {
-					info, err := os.Stat(path)
+				if len(attach) == 1 {
+					info, err := os.Stat(attach[0])
 					if err != nil {
 						return fmt.Errorf("添付ファイルを開けませんでした: %w", err)
 					}
 					if !info.Mode().IsRegular() {
-						return fmt.Errorf("添付できるのは通常のファイルだけです: %s", path)
+						return fmt.Errorf("添付できるのは通常のファイルだけです: %s", attach[0])
 					}
-				}
-				for _, path := range attach {
-					id, err := client.UploadAttachment(path)
+					id, err := client.UploadAttachment(attach[0])
 					if err != nil {
 						return err
 					}
-					opts.AttachmentIDs = append(opts.AttachmentIDs, id)
+					opts.AttachmentIDs = []int{id}
 				}
 			} else {
 				// Interactive mode
@@ -401,7 +402,7 @@ func newEditCmd() *cobra.Command {
 	cmd.Flags().StringVar(&resolution, "resolution", "", "完了理由名（\"\" で解除）")
 	cmd.Flags().StringVar(&estimated, "estimated-hours", "", "予定時間（例: 2.5。\"\" で解除）")
 	cmd.Flags().StringVar(&actual, "actual-hours", "", "実績時間（例: 2.5。\"\" で解除）")
-	cmd.Flags().StringArrayVar(&attach, "attach", nil, "添付するファイルのパス（複数指定はフラグを繰り返す）")
+	cmd.Flags().StringArrayVar(&attach, "attach", nil, "添付するファイルのパス（1つだけ）")
 
 	return cmd
 }
